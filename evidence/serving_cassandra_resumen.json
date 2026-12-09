@@ -2,25 +2,16 @@
   "schema_cql_file": "infra/cassandra_schema.cql",
   "connection_info": {
     "connected_to_remote_cluster": true,
-    "upserted_finops_rows": 11050,
-    "upserted_support_rows": 709,
-    "upserted_product_rows": 4580,
-    "upserted_anomalies_rows": 191
-  },
-  "idempotency_upsert_verification": {
-    "rows_after_pass1": {
+    "keyspace": "cloud_analytics",
+    "upserted_rows_per_pass": {
       "finops_cost_by_org_day": 11050,
-      "support_sla_by_org_severity": 709,
+      "top_services_14d_by_org": 262,
+      "tickets_sla_by_org_day": 984,
+      "revenue_by_org_month": 240,
       "product_genai_tokens_by_org_day": 4580,
-      "cost_anomalies_by_org": 191
+      "cost_anomalies_by_org": 204
     },
-    "rows_after_pass2": {
-      "finops_cost_by_org_day": 11050,
-      "support_sla_by_org_severity": 709,
-      "product_genai_tokens_by_org_day": 4580,
-      "cost_anomalies_by_org": 191
-    },
-    "is_idempotent": true
+    "note": null
   },
   "tables_partition_sizing": [
     {
@@ -40,19 +31,49 @@
       "avg_rows_per_partition": 69.06
     },
     {
-      "table_name": "cloud_analytics.support_sla_by_org_severity",
+      "table_name": "cloud_analytics.top_services_14d_by_org",
+      "partition_key": [
+        "org_id",
+        "window_end_date"
+      ],
+      "clustering_key": [
+        "total_cost_14d_usd",
+        "service"
+      ],
+      "total_partitions": 80,
+      "total_rows": 262,
+      "min_rows_per_partition": 1,
+      "max_rows_per_partition": 6,
+      "avg_rows_per_partition": 3.27
+    },
+    {
+      "table_name": "cloud_analytics.tickets_sla_by_org_day",
       "partition_key": [
         "org_id"
       ],
       "clustering_key": [
-        "severity",
-        "category"
+        "ticket_date",
+        "severity"
       ],
       "total_partitions": 80,
-      "total_rows": 709,
+      "total_rows": 984,
+      "min_rows_per_partition": 4,
+      "max_rows_per_partition": 23,
+      "avg_rows_per_partition": 12.3
+    },
+    {
+      "table_name": "cloud_analytics.revenue_by_org_month",
+      "partition_key": [
+        "org_id"
+      ],
+      "clustering_key": [
+        "year_month"
+      ],
+      "total_partitions": 80,
+      "total_rows": 240,
       "min_rows_per_partition": 3,
-      "max_rows_per_partition": 14,
-      "avg_rows_per_partition": 8.86
+      "max_rows_per_partition": 3,
+      "avg_rows_per_partition": 3.0
     },
     {
       "table_name": "cloud_analytics.product_genai_tokens_by_org_day",
@@ -78,362 +99,474 @@
         "timestamp",
         "event_id"
       ],
-      "total_partitions": 69,
-      "total_rows": 191,
+      "total_partitions": 71,
+      "total_rows": 204,
       "min_rows_per_partition": 1,
       "max_rows_per_partition": 9,
-      "avg_rows_per_partition": 2.77
+      "avg_rows_per_partition": 2.87
     }
   ],
-  "cql_queries_sample_output": {
-    "Q1_finops_cost_by_org_day": {
-      "cql": "SELECT usage_date, service, total_cost_usd, events_count, total_carbon_kg, mad_spike_count FROM cloud_analytics.finops_cost_by_org_day WHERE org_id = 'org_kdgigatj' AND year_month = '2025-08' LIMIT 5;",
-      "partition_total_rows": 123,
-      "sample_results": [
+  "live_idempotency_verification": {
+    "method": "Dos cargas completas consecutivas (INSERT/UPSERT) medidas con SELECT directo sobre AstraDB",
+    "sent_pass1": {
+      "finops_cost_by_org_day": 11050,
+      "top_services_14d_by_org": 262,
+      "tickets_sla_by_org_day": 984,
+      "revenue_by_org_month": 240,
+      "product_genai_tokens_by_org_day": 4580,
+      "cost_anomalies_by_org": 204
+    },
+    "sent_pass2": {
+      "finops_cost_by_org_day": 11050,
+      "top_services_14d_by_org": 262,
+      "tickets_sla_by_org_day": 984,
+      "revenue_by_org_month": 240,
+      "product_genai_tokens_by_org_day": 4580,
+      "cost_anomalies_by_org": 204
+    },
+    "cluster_rows_after_pass1": {
+      "finops_cost_by_org_day": 11050,
+      "top_services_14d_by_org": 262,
+      "tickets_sla_by_org_day": 984,
+      "revenue_by_org_month": 240,
+      "product_genai_tokens_by_org_day": 4580,
+      "cost_anomalies_by_org": 204
+    },
+    "cluster_rows_after_pass2": {
+      "finops_cost_by_org_day": 11050,
+      "top_services_14d_by_org": 262,
+      "tickets_sla_by_org_day": 984,
+      "revenue_by_org_month": 240,
+      "product_genai_tokens_by_org_day": 4580,
+      "cost_anomalies_by_org": 204
+    },
+    "is_cluster_idempotent": true
+  },
+  "live_cql_queries_output": {
+    "Q1_finops_cost_and_requests_by_org_day": {
+      "cql": "SELECT usage_date, service, requests_total, cpu_hours_total, total_cost_usd, events_count, total_carbon_kg, temporal_mad_spike_count FROM cloud_analytics.finops_cost_by_org_day WHERE org_id = 'org_kdgigatj' AND year_month = '2025-08' AND usage_date >= '2025-08-25' AND usage_date <= '2025-08-31' LIMIT 10;",
+      "query_execution_source": "astradb_live_cql",
+      "elapsed_ms": 182.54,
+      "rows_returned": 10,
+      "results": [
         {
-          "org_id": "org_kdgigatj",
-          "org_name": "Zenith Tech 79",
-          "plan": "standard",
-          "year_month": "2025-08",
           "usage_date": "2025-08-31",
-          "year": "2025",
-          "month": "8",
-          "service": "networking",
-          "events_count": "9",
-          "total_cost_usd": "5.3768",
-          "total_usage_value": "554.4562",
-          "total_carbon_kg": "0.1109",
-          "total_genai_tokens": "0",
-          "mad_spike_count": "0",
-          "zscore_spike_count": "0"
-        },
-        {
-          "org_id": "org_kdgigatj",
-          "org_name": "Zenith Tech 79",
-          "plan": "standard",
-          "year_month": "2025-08",
-          "usage_date": "2025-08-31",
-          "year": "2025",
-          "month": "8",
-          "service": "compute",
-          "events_count": "9",
-          "total_cost_usd": "36.0579",
-          "total_usage_value": "424.4524",
-          "total_carbon_kg": "0.0849",
-          "total_genai_tokens": "0",
-          "mad_spike_count": "0",
-          "zscore_spike_count": "0"
-        },
-        {
-          "org_id": "org_kdgigatj",
-          "org_name": "Zenith Tech 79",
-          "plan": "standard",
-          "year_month": "2025-08",
-          "usage_date": "2025-08-31",
-          "year": "2025",
-          "month": "8",
           "service": "analytics",
-          "events_count": "3",
-          "total_cost_usd": "8.2683",
-          "total_usage_value": "126.2141",
-          "total_carbon_kg": "0.0252",
-          "total_genai_tokens": "0",
-          "mad_spike_count": "0",
-          "zscore_spike_count": "0"
+          "requests_total": 112.0,
+          "cpu_hours_total": 0.0,
+          "total_cost_usd": 8.2683,
+          "events_count": 3,
+          "total_carbon_kg": 0.0252,
+          "temporal_mad_spike_count": 0
         },
         {
-          "org_id": "org_kdgigatj",
-          "org_name": "Zenith Tech 79",
-          "plan": "standard",
-          "year_month": "2025-08",
-          "usage_date": "2025-08-30",
-          "year": "2025",
-          "month": "8",
+          "usage_date": "2025-08-31",
+          "service": "compute",
+          "requests_total": 400.0,
+          "cpu_hours_total": 11.2788,
+          "total_cost_usd": 36.0579,
+          "events_count": 9,
+          "total_carbon_kg": 0.0849,
+          "temporal_mad_spike_count": 0
+        },
+        {
+          "usage_date": "2025-08-31",
           "service": "networking",
-          "events_count": "3",
-          "total_cost_usd": "1.1989",
-          "total_usage_value": "137.0026",
-          "total_carbon_kg": "0.0274",
-          "total_genai_tokens": "0",
-          "mad_spike_count": "0",
-          "zscore_spike_count": "0"
+          "requests_total": 506.0,
+          "cpu_hours_total": 4.448,
+          "total_cost_usd": 5.3768,
+          "events_count": 9,
+          "total_carbon_kg": 0.1109,
+          "temporal_mad_spike_count": 0
         },
         {
-          "org_id": "org_kdgigatj",
-          "org_name": "Zenith Tech 79",
-          "plan": "standard",
-          "year_month": "2025-08",
           "usage_date": "2025-08-30",
-          "year": "2025",
-          "month": "8",
+          "service": "compute",
+          "requests_total": 118.0,
+          "cpu_hours_total": 3.0115,
+          "total_cost_usd": 24.1173,
+          "events_count": 6,
+          "total_carbon_kg": 0.0303,
+          "temporal_mad_spike_count": 0
+        },
+        {
+          "usage_date": "2025-08-30",
+          "service": "database",
+          "requests_total": 240.0,
+          "cpu_hours_total": 1.6127,
+          "total_cost_usd": 14.1596,
+          "events_count": 6,
+          "total_carbon_kg": 0.0554,
+          "temporal_mad_spike_count": 0
+        },
+        {
+          "usage_date": "2025-08-30",
           "service": "genai",
-          "events_count": "3",
-          "total_cost_usd": "16.5979",
-          "total_usage_value": "124.1631",
-          "total_carbon_kg": "0.0248",
-          "total_genai_tokens": "1624",
-          "mad_spike_count": "0",
-          "zscore_spike_count": "0"
+          "requests_total": 106.0,
+          "cpu_hours_total": 1.6357,
+          "total_cost_usd": 16.5979,
+          "events_count": 3,
+          "total_carbon_kg": 0.0248,
+          "temporal_mad_spike_count": 0
+        },
+        {
+          "usage_date": "2025-08-30",
+          "service": "networking",
+          "requests_total": 122.0,
+          "cpu_hours_total": 0.0,
+          "total_cost_usd": 1.1989,
+          "events_count": 3,
+          "total_carbon_kg": 0.0274,
+          "temporal_mad_spike_count": 0
+        },
+        {
+          "usage_date": "2025-08-29",
+          "service": "analytics",
+          "requests_total": 0.0,
+          "cpu_hours_total": 0.0,
+          "total_cost_usd": 2.2957,
+          "events_count": 3,
+          "total_carbon_kg": 0.0064,
+          "temporal_mad_spike_count": 0
+        },
+        {
+          "usage_date": "2025-08-29",
+          "service": "compute",
+          "requests_total": 352.0,
+          "cpu_hours_total": 1.3335,
+          "total_cost_usd": 28.9976,
+          "events_count": 5,
+          "total_carbon_kg": 0.0748,
+          "temporal_mad_spike_count": 0
+        },
+        {
+          "usage_date": "2025-08-29",
+          "service": "database",
+          "requests_total": 114.0,
+          "cpu_hours_total": 2.231,
+          "total_cost_usd": 6.927,
+          "events_count": 3,
+          "total_carbon_kg": 0.0232,
+          "temporal_mad_spike_count": 0
         }
       ]
     },
-    "Q2_support_sla_by_org_severity": {
-      "cql": "SELECT severity, category, total_tickets, open_tickets, sla_breach_rate_pct, avg_resolution_hours, avg_valid_csat FROM cloud_analytics.support_sla_by_org_severity WHERE org_id = 'org_kdgigatj';",
-      "partition_total_rows": 11,
-      "sample_results": [
+    "Q2_top_n_services_last_14_days": {
+      "cql": "SELECT service, total_cost_14d_usd, events_14d_count, requests_14d_total, cost_share_pct, service_rank FROM cloud_analytics.top_services_14d_by_org WHERE org_id = 'org_kdgigatj' AND window_end_date = '2025-08-31' LIMIT 3;",
+      "query_execution_source": "astradb_live_cql",
+      "elapsed_ms": 170.19,
+      "rows_returned": 3,
+      "results": [
         {
-          "severity": "critical",
-          "category": "security",
-          "total_tickets": 1,
-          "open_tickets": 0,
-          "sla_breach_rate_pct": 0.0,
-          "avg_resolution_hours": 48.0,
-          "avg_valid_csat": null
+          "service": "compute",
+          "total_cost_14d_usd": 353.6262,
+          "events_14d_count": 83,
+          "requests_14d_total": 3740.0,
+          "cost_share_pct": 39.76,
+          "service_rank": 1
         },
         {
-          "severity": "high",
-          "category": "availability",
+          "service": "database",
+          "total_cost_14d_usd": 282.7312,
+          "events_14d_count": 58,
+          "requests_14d_total": 2962.0,
+          "cost_share_pct": 31.79,
+          "service_rank": 2
+        },
+        {
+          "service": "genai",
+          "total_cost_14d_usd": 99.0054,
+          "events_14d_count": 18,
+          "requests_14d_total": 857.0,
+          "cost_share_pct": 11.13,
+          "service_rank": 3
+        }
+      ]
+    },
+    "Q3_tickets_critical_and_sla_breach_last_30_days": {
+      "cql": "SELECT ticket_date, severity, total_tickets, critical_tickets, open_tickets, sla_breached_count, sla_breach_rate_pct, avg_resolution_hours, avg_valid_csat FROM cloud_analytics.tickets_sla_by_org_day WHERE org_id = 'org_kdgigatj' AND ticket_date >= '2025-08-01' AND ticket_date <= '2025-08-31';",
+      "query_execution_source": "astradb_live_cql",
+      "elapsed_ms": 175.85,
+      "rows_returned": 6,
+      "results": [
+        {
+          "ticket_date": "2025-08-20",
+          "severity": "low",
           "total_tickets": 1,
+          "critical_tickets": 0,
+          "open_tickets": 0,
+          "sla_breached_count": 1,
+          "sla_breach_rate_pct": 100.0,
+          "avg_resolution_hours": 0.0,
+          "avg_valid_csat": 4.0
+        },
+        {
+          "ticket_date": "2025-08-19",
+          "severity": "low",
+          "total_tickets": 1,
+          "critical_tickets": 0,
           "open_tickets": 1,
+          "sla_breached_count": 0,
           "sla_breach_rate_pct": 0.0,
           "avg_resolution_hours": null,
           "avg_valid_csat": null
         },
         {
-          "severity": "high",
-          "category": "billing",
-          "total_tickets": 2,
-          "open_tickets": 1,
-          "sla_breach_rate_pct": 0.0,
-          "avg_resolution_hours": 336.0,
-          "avg_valid_csat": 5.0
-        },
-        {
-          "severity": "high",
-          "category": "usability",
+          "ticket_date": "2025-08-09",
+          "severity": "critical",
           "total_tickets": 1,
+          "critical_tickets": 1,
           "open_tickets": 0,
+          "sla_breached_count": 0,
           "sla_breach_rate_pct": 0.0,
-          "avg_resolution_hours": 240.0,
-          "avg_valid_csat": 3.0
-        },
-        {
-          "severity": "low",
-          "category": "integration",
-          "total_tickets": 2,
-          "open_tickets": 1,
-          "sla_breach_rate_pct": 0.0,
-          "avg_resolution_hours": 96.0,
+          "avg_resolution_hours": 48.0,
           "avg_valid_csat": null
         },
         {
-          "severity": "low",
-          "category": "performance",
-          "total_tickets": 2,
+          "ticket_date": "2025-08-08",
+          "severity": "high",
+          "total_tickets": 1,
+          "critical_tickets": 0,
           "open_tickets": 1,
+          "sla_breached_count": 0,
           "sla_breach_rate_pct": 0.0,
-          "avg_resolution_hours": 24.0,
-          "avg_valid_csat": 3.0
+          "avg_resolution_hours": null,
+          "avg_valid_csat": null
+        },
+        {
+          "ticket_date": "2025-08-04",
+          "severity": "high",
+          "total_tickets": 1,
+          "critical_tickets": 0,
+          "open_tickets": 1,
+          "sla_breached_count": 0,
+          "sla_breach_rate_pct": 0.0,
+          "avg_resolution_hours": null,
+          "avg_valid_csat": null
+        },
+        {
+          "ticket_date": "2025-08-02",
+          "severity": "low",
+          "total_tickets": 1,
+          "critical_tickets": 0,
+          "open_tickets": 1,
+          "sla_breached_count": 0,
+          "sla_breach_rate_pct": 0.0,
+          "avg_resolution_hours": null,
+          "avg_valid_csat": null
         }
       ]
     },
-    "Q3_product_genai_tokens_by_org_day": {
-      "cql": "SELECT usage_date, genai_events, genai_tokens_total, genai_cost_usd, total_org_cost_usd, genai_cost_share_pct FROM cloud_analytics.product_genai_tokens_by_org_day WHERE org_id = 'org_kdgigatj' AND year_month = '2025-08' LIMIT 5;",
-      "partition_total_rows": 31,
-      "sample_results": [
+    "Q4_revenue_monthly_normalized_usd": {
+      "cql": "SELECT year_month, invoice_id, currency, exchange_rate_to_usd, subtotal_usd, credits_usd, taxes_usd, net_billed_usd, is_credit_note, usage_events_cost_usd FROM cloud_analytics.revenue_by_org_month WHERE org_id = 'org_kdgigatj';",
+      "query_execution_source": "astradb_live_cql",
+      "elapsed_ms": 205.71,
+      "rows_returned": 3,
+      "results": [
         {
-          "org_id": "org_kdgigatj",
-          "org_name": "Zenith Tech 79",
-          "plan": "standard",
-          "lifecycle_stage": "active",
           "year_month": "2025-08",
+          "invoice_id": "inv_vxlobicl",
+          "currency": "USD",
+          "exchange_rate_to_usd": 0.97486,
+          "subtotal_usd": 1590.73,
+          "credits_usd": 0.0,
+          "taxes_usd": 334.06,
+          "net_billed_usd": 1924.79,
+          "is_credit_note": false,
+          "usage_events_cost_usd": 1980.5219
+        },
+        {
+          "year_month": "2025-07",
+          "invoice_id": "inv_r57ev1kg",
+          "currency": "USD",
+          "exchange_rate_to_usd": 0.92825,
+          "subtotal_usd": 470.13,
+          "credits_usd": 12.1,
+          "taxes_usd": 98.73,
+          "net_billed_usd": 556.76,
+          "is_credit_note": false,
+          "usage_events_cost_usd": 2370.9414
+        },
+        {
+          "year_month": "2025-06",
+          "invoice_id": "inv_sozacfax",
+          "currency": "USD",
+          "exchange_rate_to_usd": 1.00897,
+          "subtotal_usd": 818.02,
+          "credits_usd": 9.48,
+          "taxes_usd": 171.79,
+          "net_billed_usd": 980.33,
+          "is_credit_note": false,
+          "usage_events_cost_usd": 0.0
+        }
+      ]
+    },
+    "Q5_product_genai_tokens_by_org_day": {
+      "cql": "SELECT usage_date, genai_events, genai_tokens_total, genai_cost_usd, total_org_cost_usd, genai_cost_share_pct, active_users_count FROM cloud_analytics.product_genai_tokens_by_org_day WHERE org_id = 'org_kdgigatj' AND year_month = '2025-08' LIMIT 10;",
+      "query_execution_source": "astradb_live_cql",
+      "elapsed_ms": 269.83,
+      "rows_returned": 10,
+      "results": [
+        {
+          "usage_date": "2025-08-31",
+          "genai_events": 0,
+          "genai_tokens_total": 0,
+          "genai_cost_usd": 0.0,
+          "total_org_cost_usd": 49.703,
+          "genai_cost_share_pct": 0.0,
+          "active_users_count": 8
+        },
+        {
           "usage_date": "2025-08-30",
-          "year": "2025",
-          "month": "8",
-          "total_events": "18",
-          "genai_events": "3",
-          "genai_tokens_total": "1624",
-          "genai_cost_usd": "16.5979",
-          "total_org_cost_usd": "56.0737",
-          "active_users_count": "8",
-          "org_header_nps": "10.0",
-          "genai_cost_share_pct": "29.6"
+          "genai_events": 3,
+          "genai_tokens_total": 1624,
+          "genai_cost_usd": 16.5979,
+          "total_org_cost_usd": 56.0737,
+          "genai_cost_share_pct": 29.6,
+          "active_users_count": 8
         },
         {
-          "org_id": "org_kdgigatj",
-          "org_name": "Zenith Tech 79",
-          "plan": "standard",
-          "lifecycle_stage": "active",
-          "year_month": "2025-08",
           "usage_date": "2025-08-29",
-          "year": "2025",
-          "month": "8",
-          "total_events": "17",
-          "genai_events": "3",
-          "genai_tokens_total": "1752",
-          "genai_cost_usd": "17.2932",
-          "total_org_cost_usd": "56.8165",
-          "active_users_count": "8",
-          "org_header_nps": "10.0",
-          "genai_cost_share_pct": "30.44"
+          "genai_events": 3,
+          "genai_tokens_total": 1752,
+          "genai_cost_usd": 17.2932,
+          "total_org_cost_usd": 56.8165,
+          "genai_cost_share_pct": 30.44,
+          "active_users_count": 8
         },
         {
-          "org_id": "org_kdgigatj",
-          "org_name": "Zenith Tech 79",
-          "plan": "standard",
-          "lifecycle_stage": "active",
-          "year_month": "2025-08",
+          "usage_date": "2025-08-28",
+          "genai_events": 0,
+          "genai_tokens_total": 0,
+          "genai_cost_usd": 0.0,
+          "total_org_cost_usd": 38.7583,
+          "genai_cost_share_pct": 0.0,
+          "active_users_count": 8
+        },
+        {
+          "usage_date": "2025-08-27",
+          "genai_events": 0,
+          "genai_tokens_total": 0,
+          "genai_cost_usd": 0.0,
+          "total_org_cost_usd": 53.5955,
+          "genai_cost_share_pct": 0.0,
+          "active_users_count": 8
+        },
+        {
+          "usage_date": "2025-08-26",
+          "genai_events": 0,
+          "genai_tokens_total": 0,
+          "genai_cost_usd": 0.0,
+          "total_org_cost_usd": 186.7214,
+          "genai_cost_share_pct": 0.0,
+          "active_users_count": 8
+        },
+        {
+          "usage_date": "2025-08-25",
+          "genai_events": 0,
+          "genai_tokens_total": 0,
+          "genai_cost_usd": 0.0,
+          "total_org_cost_usd": 66.7143,
+          "genai_cost_share_pct": 0.0,
+          "active_users_count": 8
+        },
+        {
+          "usage_date": "2025-08-24",
+          "genai_events": 0,
+          "genai_tokens_total": 0,
+          "genai_cost_usd": 0.0,
+          "total_org_cost_usd": 51.8927,
+          "genai_cost_share_pct": 0.0,
+          "active_users_count": 8
+        },
+        {
+          "usage_date": "2025-08-23",
+          "genai_events": 0,
+          "genai_tokens_total": 0,
+          "genai_cost_usd": 0.0,
+          "total_org_cost_usd": 73.2292,
+          "genai_cost_share_pct": 0.0,
+          "active_users_count": 8
+        },
+        {
           "usage_date": "2025-08-22",
-          "year": "2025",
-          "month": "8",
-          "total_events": "24",
-          "genai_events": "3",
-          "genai_tokens_total": "2087",
-          "genai_cost_usd": "16.3297",
-          "total_org_cost_usd": "57.2453",
-          "active_users_count": "8",
-          "org_header_nps": "10.0",
-          "genai_cost_share_pct": "28.53"
-        },
-        {
-          "org_id": "org_kdgigatj",
-          "org_name": "Zenith Tech 79",
-          "plan": "standard",
-          "lifecycle_stage": "active",
-          "year_month": "2025-08",
-          "usage_date": "2025-08-21",
-          "year": "2025",
-          "month": "8",
-          "total_events": "12",
-          "genai_events": "3",
-          "genai_tokens_total": "1574",
-          "genai_cost_usd": "10.4219",
-          "total_org_cost_usd": "28.6419",
-          "active_users_count": "8",
-          "org_header_nps": "10.0",
-          "genai_cost_share_pct": "36.39"
-        },
-        {
-          "org_id": "org_kdgigatj",
-          "org_name": "Zenith Tech 79",
-          "plan": "standard",
-          "lifecycle_stage": "active",
-          "year_month": "2025-08",
-          "usage_date": "2025-08-19",
-          "year": "2025",
-          "month": "8",
-          "total_events": "20",
-          "genai_events": "3",
-          "genai_tokens_total": "1649",
-          "genai_cost_usd": "24.5251",
-          "total_org_cost_usd": "63.2574",
-          "active_users_count": "8",
-          "org_header_nps": "10.0",
-          "genai_cost_share_pct": "38.77"
+          "genai_events": 3,
+          "genai_tokens_total": 2087,
+          "genai_cost_usd": 16.3297,
+          "total_org_cost_usd": 57.2453,
+          "genai_cost_share_pct": 28.53,
+          "active_users_count": 8
         }
       ]
     },
-    "Q4_cost_anomalies_by_org": {
-      "cql": "SELECT timestamp, event_id, service, metric, resource_id, cost_usd_increment, mad_modified_zscore, costcenter, team FROM cloud_analytics.cost_anomalies_by_org WHERE org_id = 'org_kdgigatj' LIMIT 5;",
-      "partition_total_rows": 7,
-      "sample_results": [
+    "Q6_cost_anomalies_by_org": {
+      "cql": "SELECT timestamp, event_id, service, metric, resource_id, cost_usd_increment, temporal_mad_zscore, is_temporal_mad_spike, mad_modified_zscore, costcenter, team FROM cloud_analytics.cost_anomalies_by_org WHERE org_id = 'org_kdgigatj' LIMIT 5;",
+      "query_execution_source": "astradb_live_cql",
+      "elapsed_ms": 172.35,
+      "rows_returned": 5,
+      "results": [
         {
-          "org_id": "org_kdgigatj",
-          "org_name": "Zenith Tech 79",
-          "plan": "standard",
-          "event_id": "evt_r5z4brmr689q",
           "timestamp": "2025-08-26T01:07:00Z",
-          "usage_date": "2025-08-26",
-          "year_month": "2025-08",
-          "resource_id": "res_wds0hprw",
+          "event_id": "evt_r5z4brmr689q",
           "service": "database",
-          "region": "sa-east",
           "metric": "requests",
-          "value": "118.0",
-          "unit": "count",
-          "cost_usd_increment": "128.2206",
-          "mad_modified_zscore": "116.7028",
-          "classic_zscore": "17.4047",
+          "resource_id": "res_wds0hprw",
+          "cost_usd_increment": 128.2206,
+          "temporal_mad_zscore": 115.9837,
+          "is_temporal_mad_spike": true,
+          "mad_modified_zscore": 116.7028,
           "costcenter": "Sin Asignar",
           "team": "Sin Asignar"
         },
         {
-          "org_id": "org_kdgigatj",
-          "org_name": "Zenith Tech 79",
-          "plan": "standard",
-          "event_id": "evt_3ovmr9pz3c0f",
           "timestamp": "2025-08-19T23:18:00Z",
-          "usage_date": "2025-08-19",
-          "year_month": "2025-08",
+          "event_id": "evt_3ovmr9pz3c0f",
+          "service": "compute",
+          "metric": "storage_gb_hours",
           "resource_id": "res_lfwduh7v",
-          "service": "compute",
-          "region": "us-east",
-          "metric": "storage_gb_hours",
-          "value": "2.2027",
-          "unit": "gb_hours",
-          "cost_usd_increment": "4.1686",
-          "mad_modified_zscore": "5.3226",
-          "classic_zscore": "2.1436",
+          "cost_usd_increment": 4.1686,
+          "temporal_mad_zscore": 5.434,
+          "is_temporal_mad_spike": true,
+          "mad_modified_zscore": 5.3276,
           "costcenter": "Sin Asignar",
           "team": "Sin Asignar"
         },
         {
-          "org_id": "org_kdgigatj",
-          "org_name": "Zenith Tech 79",
-          "plan": "standard",
-          "event_id": "evt_zaf3icp7zfb8",
           "timestamp": "2025-07-29T23:35:00Z",
-          "usage_date": "2025-07-29",
-          "year_month": "2025-07",
-          "resource_id": "res_yrxonbnp",
+          "event_id": "evt_zaf3icp7zfb8",
           "service": "compute",
-          "region": "ap-northeast",
           "metric": "storage_gb_hours",
-          "value": "9.296",
-          "unit": "gb_hours",
-          "cost_usd_increment": "16.9203",
-          "mad_modified_zscore": "25.3017",
-          "classic_zscore": "10.5177",
+          "resource_id": "res_yrxonbnp",
+          "cost_usd_increment": 16.9203,
+          "temporal_mad_zscore": 25.8654,
+          "is_temporal_mad_spike": true,
+          "mad_modified_zscore": 25.3254,
           "costcenter": "Sin Asignar",
           "team": "Sin Asignar"
         },
         {
-          "org_id": "org_kdgigatj",
-          "org_name": "Zenith Tech 79",
-          "plan": "standard",
-          "event_id": "evt_qtxsfdcqtbbd",
           "timestamp": "2025-07-23T09:09:00Z",
-          "usage_date": "2025-07-23",
-          "year_month": "2025-07",
-          "resource_id": "res_wds0hprw",
+          "event_id": "evt_qtxsfdcqtbbd",
           "service": "database",
-          "region": "sa-east",
           "metric": "requests",
-          "value": "115.0",
-          "unit": "count",
-          "cost_usd_increment": "133.141",
-          "mad_modified_zscore": "121.3997",
-          "classic_zscore": "18.1076",
+          "resource_id": "res_wds0hprw",
+          "cost_usd_increment": 133.141,
+          "temporal_mad_zscore": 122.5274,
+          "is_temporal_mad_spike": true,
+          "mad_modified_zscore": 121.3997,
           "costcenter": "Sin Asignar",
           "team": "Sin Asignar"
         },
         {
-          "org_id": "org_kdgigatj",
-          "org_name": "Zenith Tech 79",
-          "plan": "standard",
-          "event_id": "evt_1gew4o0qxg2e",
-          "timestamp": "2025-07-17T08:45:00Z",
-          "usage_date": "2025-07-17",
-          "year_month": "2025-07",
-          "resource_id": "res_zsxjzvuv",
-          "service": "compute",
-          "region": "ap-northeast",
+          "timestamp": "2025-07-22T02:55:00Z",
+          "event_id": "evt_jkj8nfsbmsg7",
+          "service": "database",
           "metric": "requests",
-          "value": "122.0",
-          "unit": "count",
-          "cost_usd_increment": "192.9004",
-          "mad_modified_zscore": "105.5225",
-          "classic_zscore": "13.7539",
+          "resource_id": "res_enga01yz",
+          "cost_usd_increment": 9.5051,
+          "temporal_mad_zscore": 3.5122,
+          "is_temporal_mad_spike": true,
+          "mad_modified_zscore": 3.3804,
           "costcenter": "Sin Asignar",
           "team": "Sin Asignar"
         }

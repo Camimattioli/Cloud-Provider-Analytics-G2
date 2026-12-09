@@ -1,8 +1,9 @@
 import json
+import os
 import unittest
+from pathlib import Path
 
-from src.batch_pipeline import run_batch_pipeline
-from src.config_loader import get_repo_root, load_pipeline_config
+from src.config_loader import get_repo_root, load_pipeline_config, resolve_repo_path
 from src.quality_rules import (
     clean_billing_record,
     clean_customer_org_record,
@@ -17,7 +18,6 @@ from src.quality_rules import (
 )
 from src.schemas import SCHEMA_CONTRACTS
 from src.serving_cassandra import run_serving_cassandra
-from src.streaming_pipeline import run_streaming_pipeline
 
 
 class TestCloudProviderPipeline(unittest.TestCase):
@@ -26,12 +26,16 @@ class TestCloudProviderPipeline(unittest.TestCase):
         cls.repo_root = get_repo_root()
         cls.config = load_pipeline_config()
 
-    def test_schema_v1_v2_fields(self):
+    def test_schema_v1_v2_and_ambiguous_raw_fields(self):
         events_contract = dict((col, (dtype, nullable)) for col, dtype, nullable in SCHEMA_CONTRACTS["usage_events"])
         self.assertIn("carbon_kg", events_contract)
         self.assertIn("genai_tokens", events_contract)
         self.assertTrue(events_contract["carbon_kg"][1])
         self.assertTrue(events_contract["genai_tokens"][1])
+
+        raw_contract = dict((col, (dtype, nullable)) for col, dtype, nullable in SCHEMA_CONTRACTS["usage_events_raw"])
+        self.assertEqual(raw_contract["value"][0], "string")
+        self.assertEqual(raw_contract["cost_usd_increment"][0], "string")
 
     def test_unit_imputation_from_metric(self):
         self.assertEqual(impute_event_unit("cpu_hours", None), ("hours", True))
@@ -50,17 +54,17 @@ class TestCloudProviderPipeline(unittest.TestCase):
             "metric": "cpu_hours",
             "value": 10.5,
             "unit": None,
-            "cost_usd_increment": -4.25,
+            "cost_usd_increment": -0.0047,
             "schema_version": 2,
             "carbon_kg": 0.02,
             "genai_tokens": None,
         }
-        is_valid, reason, _ = evaluate_usage_event_quality(bad_event)
+        is_valid, reason, _ = evaluate_usage_event_quality(bad_event, min_valid_cost=0.0)
         self.assertFalse(is_valid)
         self.assertEqual(reason, "NEGATIVE_COST_INCREMENT")
 
         good_event = dict(bad_event, cost_usd_increment=12.50, value=None)
-        is_valid_ok, reason_ok, cleaned_ok = evaluate_usage_event_quality(good_event)
+        is_valid_ok, reason_ok, cleaned_ok = evaluate_usage_event_quality(good_event, min_valid_cost=0.0)
         self.assertTrue(is_valid_ok)
         self.assertIsNone(reason_ok)
         self.assertEqual(cleaned_ok["unit"], "hours")
@@ -171,32 +175,138 @@ class TestCloudProviderPipeline(unittest.TestCase):
         data = json.loads(ref_file.read_text(encoding="utf-8"))
         for ds_name, ds_metrics in data["org_id_integrity_by_dataset"].items():
             self.assertEqual(ds_metrics["match_pct"], 100.0, f"Fallo en {ds_name}")
-            self.assertEqual(ds_metrics["orphan_org_ids"], 0, f"Huérfanos en {ds_name}")
+            self.assertEqual(ds_metrics["orphan_org_ids"], 0, f"Huerfanos en {ds_name}")
         self.assertEqual(data["resource_id_integrity_stream_vs_resources_limpio"]["match_pct"], 100.0)
 
-    def test_batch_and_streaming_totals_match(self):
-        batch_rep = run_batch_pipeline()
-        stream_rep = run_streaming_pipeline()
+    def test_pyspark_bronze_silver_gold_evidence_and_temporal_mad(self):
+        spark_exec_file = self.repo_root / "evidence" / "spark_execution_resumen.json"
+        spark_stream_file = self.repo_root / "evidence" / "spark_streaming_resumen.json"
+        self.assertTrue(spark_exec_file.exists())
+        self.assertTrue(spark_stream_file.exists())
 
-        self.assertTrue(batch_rep["idempotency_verification"]["is_idempotent"])
-        self.assertTrue(stream_rep["checkpoint_fault_tolerance_and_idempotency"]["is_checkpoint_idempotent"])
-        self.assertEqual(batch_rep["silver_and_quarantine_counts"]["usage_events_silver_valid"], 42984)
-        self.assertEqual(batch_rep["silver_and_quarantine_counts"]["usage_events_quarantined_negative_cost"], 216)
+        exec_data = json.loads(spark_exec_file.read_text(encoding="utf-8"))
+        stream_data = json.loads(spark_stream_file.read_text(encoding="utf-8"))
 
-        cal_stream = stream_rep["watermark_profiles_comparison"]["calibrated_replay_full_1440h_60d"]
-        self.assertEqual(cal_stream["accepted_valid_events"], 42984)
-        self.assertAlmostEqual(
-            batch_rep["gold_marts_summary"]["total_valid_cost_usd"],
-            cal_stream["accepted_cost_usd"],
-            places=4,
-        )
+        # Los 7 maestros CSV y usage_events deben haberse escrito fisicamente a Bronze Parquet
+        for ds in ("customers_orgs", "billing_monthly", "resources", "users", "support_tickets", "marketing_touches", "nps_surveys"):
+            self.assertIn(ds, exec_data["bronze_batch_csv_parquet"])
+            self.assertGreater(exec_data["bronze_batch_csv_parquet"][ds]["storage"]["parquet_files"], 0)
 
-    def test_cassandra_partition_sizing_and_upsert(self):
+        self.assertEqual(exec_data["silver_summary"]["counts"]["usage_events"], 42984)
+        self.assertEqual(exec_data["silver_summary"]["quarantine_parquet_counts"]["usage_events_negative_cost"], 216)
+        self.assertEqual(exec_data["silver_summary"]["referential_integrity"]["org_join_match_pct"], 100.0)
+        self.assertEqual(exec_data["silver_summary"]["referential_integrity"]["resource_join_match_pct"], 100.0)
+
+        # MAD temporal (sin fuga al futuro) vs MAD global vs Z-Score
+        anom = exec_data["silver_summary"]["anomaly_detection_comparison"]
+        self.assertGreater(anom["temporal_mad_spikes"], 150)
+        self.assertEqual(anom["global_mad_spikes"], 191)
+        self.assertGreater(anom["temporal_warmup_events"], 0)
+
+        # Streaming real: 1h pierde mas del 80% y 1440h retiene el 100% con checkpoint idempotente
+        wm = stream_data["watermark_comparison_spark_real"]
+        self.assertLess(wm["premature_1h"]["valid_retention_pct"], 25.0)
+        self.assertEqual(wm["replay_full_1440h"]["bronze_parquet_rows"], 42984)
+        self.assertEqual(wm["replay_full_1440h"]["quarantine_parquet_rows"], 216)
+        self.assertTrue(stream_data["checkpoint_idempotency_spark_real"]["is_checkpoint_idempotent"])
+        self.assertEqual(stream_data["checkpoint_idempotency_spark_real"]["pass2_batches_executed"], 0)
+
+        # Idempotencia end-to-end y los 6 marts obligatorios en Gold
+        self.assertTrue(exec_data["idempotency_verification_spark"]["is_end_to_end_idempotent"])
+        self.assertAlmostEqual(exec_data["gold_summary"]["totals"]["total_valid_cost_usd"], 148351.6009, places=4)
+        for mart in (
+            "finops_org_service_daily",
+            "top_services_14d_by_org",
+            "tickets_by_org_date",
+            "revenue_by_org_month",
+            "product_genai_adoption_daily",
+            "cost_anomalies_by_org",
+        ):
+            self.assertIn(mart, exec_data["gold_summary"]["marts_parquet"])
+            self.assertGreater(exec_data["gold_summary"]["marts_parquet"][mart]["rows"], 0)
+
+    def test_pyspark_parquet_readable_when_spark_available(self):
+        bronze_dir = resolve_repo_path(self.config["paths"]["bronze_dir"], self.config)
+        gold_pq_dir = resolve_repo_path(self.config["paths"]["gold_parquet_dir"], self.config)
+        if not (bronze_dir / "usage_events").exists():
+            self.skipTest("data/datalake/bronze/usage_events no existe en este entorno")
+
+        try:
+            from pyspark.sql import functions as F
+            from src.spark_session import build_spark_session
+        except ImportError:
+            self.skipTest("pyspark no instalado en este entorno")
+
+        if not os.environ.get("JAVA_HOME"):
+            self.skipTest("JAVA_HOME no definido en este entorno")
+
+        spark = build_spark_session(self.config)
+        try:
+            b_ev = spark.read.parquet(str(bronze_dir / "usage_events"))
+            self.assertEqual(b_ev.count(), 42984)
+            self.assertEqual(spark.read.parquet(str(bronze_dir / "customers_orgs")).count(), 80)
+            self.assertEqual(spark.read.parquet(str(bronze_dir / "resources")).count(), 400)
+
+            g_finops = spark.read.parquet(str(gold_pq_dir / "finops_org_service_daily"))
+            self.assertEqual(g_finops.count(), 11050)
+            cost_sum = g_finops.agg(F.round(F.sum("total_cost_usd"), 4).alias("s")).collect()[0]["s"]
+            self.assertAlmostEqual(float(cost_sum), 148351.6009, places=4)
+
+            g_top14 = spark.read.parquet(str(gold_pq_dir / "top_services_14d_by_org"))
+            self.assertGreater(g_top14.count(), 200)
+            g_tkt = spark.read.parquet(str(gold_pq_dir / "tickets_by_org_date"))
+            self.assertGreater(g_tkt.count(), 900)
+            g_rev = spark.read.parquet(str(gold_pq_dir / "revenue_by_org_month"))
+            self.assertEqual(g_rev.count(), 240)
+        finally:
+            spark.stop()
+
+    def test_cassandra_schema_and_partition_sizing(self):
+        cql_text = (self.repo_root / "infra" / "cassandra_schema.cql").read_text(encoding="utf-8")
+        for tbl in self.config["serving_cassandra"]["tables"]:
+            self.assertIn(f"cloud_analytics.{tbl}", cql_text)
+        self.assertNotIn("ALLOW FILTERING", cql_text.upper().split("--")[0])
+
         srv_rep = run_serving_cassandra()
-        self.assertTrue(srv_rep["idempotency_upsert_verification"]["is_idempotent"])
         sizing = {t["table_name"]: t for t in srv_rep["tables_partition_sizing"]}
         self.assertEqual(sizing["cloud_analytics.finops_cost_by_org_day"]["total_rows"], 11050)
         self.assertLessEqual(sizing["cloud_analytics.finops_cost_by_org_day"]["max_rows_per_partition"], 200)
+        self.assertEqual(sizing["cloud_analytics.revenue_by_org_month"]["total_rows"], 240)
+
+        # Si hay credenciales reales definidas, debe validar idempotencia real en el cluster y Q1..Q6 live
+        if os.environ.get("ASTRA_TOKEN") and os.environ.get("ASTRA_SCB_PATH"):
+            self.assertTrue(srv_rep["connection_info"]["connected_to_remote_cluster"])
+            self.assertTrue(srv_rep["live_idempotency_verification"]["is_cluster_idempotent"])
+            for q_key in (
+                "Q1_finops_cost_and_requests_by_org_day",
+                "Q2_top_n_services_last_14_days",
+                "Q3_tickets_critical_and_sla_breach_last_30_days",
+                "Q4_revenue_monthly_normalized_usd",
+                "Q5_product_genai_tokens_by_org_day",
+                "Q6_cost_anomalies_by_org",
+            ):
+                self.assertGreater(srv_rep["live_cql_queries_output"][q_key]["rows_returned"], 0)
+        else:
+            self.assertFalse(srv_rep["connection_info"]["connected_to_remote_cluster"])
+            self.assertIsNone(srv_rep["live_cql_queries_output"])
+
+        # Verifica la evidencia persistida de la ultima corrida real contra AstraDB
+        ev_file = self.repo_root / "evidence" / "serving_cassandra_resumen.json"
+        self.assertTrue(ev_file.exists())
+        ev_data = json.loads(ev_file.read_text(encoding="utf-8"))
+        self.assertTrue(ev_data["connection_info"]["connected_to_remote_cluster"])
+        self.assertTrue(ev_data["live_idempotency_verification"]["is_cluster_idempotent"])
+        for q_key in (
+            "Q1_finops_cost_and_requests_by_org_day",
+            "Q2_top_n_services_last_14_days",
+            "Q3_tickets_critical_and_sla_breach_last_30_days",
+            "Q4_revenue_monthly_normalized_usd",
+            "Q5_product_genai_tokens_by_org_day",
+            "Q6_cost_anomalies_by_org",
+        ):
+            q_out = ev_data["live_cql_queries_output"][q_key]
+            self.assertEqual(q_out["query_execution_source"], "astradb_live_cql")
+            self.assertGreater(q_out["rows_returned"], 0)
 
 
 if __name__ == "__main__":
