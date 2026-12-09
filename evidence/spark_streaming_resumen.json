@@ -1,0 +1,145 @@
+{
+  "engine": "Apache Spark Structured Streaming 3.5.5",
+  "source_path": "data/raw/usage_events_stream/*.jsonl",
+  "max_files_per_trigger": 10,
+  "watermark_comparison_spark_real": {
+    "premature_1h": {
+      "delay_threshold": "1 hour",
+      "batches_executed": 12,
+      "bronze_parquet_rows": 7191,
+      "quarantine_parquet_rows": 216,
+      "dropped_by_watermark_rows": 35793,
+      "valid_retention_pct": 16.73,
+      "bronze_total_cost_usd": 25499.5674,
+      "cost_lost_usd": 122852.0335
+    },
+    "replay_p95_1368h": {
+      "delay_threshold": "1368 hours",
+      "batches_executed": 12,
+      "bronze_parquet_rows": 41181,
+      "quarantine_parquet_rows": 216,
+      "dropped_by_watermark_rows": 1803,
+      "valid_retention_pct": 95.81,
+      "bronze_total_cost_usd": 141802.6327
+    },
+    "replay_full_1440h": {
+      "delay_threshold": "1440 hours",
+      "batches_executed": 12,
+      "bronze_parquet_rows": 42984,
+      "quarantine_parquet_rows": 216,
+      "dropped_by_watermark_rows": 0,
+      "valid_retention_pct": 100.0,
+      "bronze_total_cost_usd": 148351.6009,
+      "bronze_total_carbon_kg": 365.5609,
+      "bronze_total_genai_tokens": 2545481,
+      "bronze_path": "data/datalake/bronze/usage_events",
+      "quarantine_path": "data/quarantine/usage_events_stream_parquet",
+      "bronze_parquet_storage": {
+        "exists": true,
+        "parquet_files": 192,
+        "total_bytes": 3892691,
+        "total_kb": 3801.46,
+        "partitions": [
+          "year=2025/month=7",
+          "year=2025/month=8"
+        ]
+      },
+      "quarantine_parquet_storage": {
+        "exists": true,
+        "parquet_files": 24,
+        "total_bytes": 167685,
+        "total_kb": 163.75,
+        "partitions": [
+          "year=2025/month=7",
+          "year=2025/month=8"
+        ]
+      }
+    }
+  },
+  "checkpoint_idempotency_spark_real": {
+    "checkpoint_location": "data/datalake/checkpoints/spark_stream_bronze_replay_full",
+    "pass1_batches_executed": 12,
+    "pass2_batches_executed": 0,
+    "pass1_bronze_rows": 42984,
+    "pass2_bronze_rows": 42984,
+    "pass1_cost_usd": 148351.6009,
+    "pass2_cost_usd": 148351.6009,
+    "is_checkpoint_idempotent": true
+  },
+  "replay_full_batches_sample": [
+    {
+      "batch_id": 0,
+      "num_input_rows": 3600,
+      "watermark": "1970-01-01T00:00:00.000Z",
+      "min_event_time": "2025-07-03T00:08:00.000Z",
+      "max_event_time": "2025-08-31T23:56:00.000Z",
+      "state_store_rows": 3584,
+      "rows_dropped_by_watermark": 0
+    },
+    {
+      "batch_id": 1,
+      "num_input_rows": 3600,
+      "watermark": "2025-07-02T23:56:00.000Z",
+      "min_event_time": "2025-07-03T00:02:00.000Z",
+      "max_event_time": "2025-08-31T23:51:00.000Z",
+      "state_store_rows": 7163,
+      "rows_dropped_by_watermark": 0
+    },
+    {
+      "batch_id": 2,
+      "num_input_rows": 3600,
+      "watermark": "2025-07-02T23:56:00.000Z",
+      "min_event_time": "2025-07-03T00:29:00.000Z",
+      "max_event_time": "2025-08-31T23:35:00.000Z",
+      "state_store_rows": 10741,
+      "rows_dropped_by_watermark": 0
+    },
+    {
+      "batch_id": 3,
+      "num_input_rows": 3600,
+      "watermark": "2025-07-02T23:56:00.000Z",
+      "min_event_time": "2025-07-03T00:35:00.000Z",
+      "max_event_time": "2025-08-31T23:44:00.000Z",
+      "state_store_rows": 14324,
+      "rows_dropped_by_watermark": 0
+    }
+  ],
+  "premature_1h_batches_sample": [
+    {
+      "batch_id": 0,
+      "num_input_rows": 3600,
+      "watermark": "1970-01-01T00:00:00.000Z",
+      "min_event_time": "2025-07-03T00:08:00.000Z",
+      "max_event_time": "2025-08-31T23:56:00.000Z",
+      "state_store_rows": 3584,
+      "rows_dropped_by_watermark": 0
+    },
+    {
+      "batch_id": 1,
+      "num_input_rows": 3600,
+      "watermark": "2025-08-31T22:56:00.000Z",
+      "min_event_time": "2025-07-03T00:02:00.000Z",
+      "max_event_time": "2025-08-31T23:51:00.000Z",
+      "state_store_rows": 13,
+      "rows_dropped_by_watermark": 0
+    },
+    {
+      "batch_id": 2,
+      "num_input_rows": 3600,
+      "watermark": "2025-08-31T22:56:00.000Z",
+      "min_event_time": "2025-07-03T00:29:00.000Z",
+      "max_event_time": "2025-08-31T23:35:00.000Z",
+      "state_store_rows": 17,
+      "rows_dropped_by_watermark": 3574
+    },
+    {
+      "batch_id": 3,
+      "num_input_rows": 3600,
+      "watermark": "2025-08-31T22:56:00.000Z",
+      "min_event_time": "2025-07-03T00:35:00.000Z",
+      "max_event_time": "2025-08-31T23:44:00.000Z",
+      "state_store_rows": 19,
+      "rows_dropped_by_watermark": 3581
+    }
+  ]
+}

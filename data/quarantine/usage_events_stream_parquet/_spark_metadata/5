@@ -1,0 +1,3 @@
+v1
+{"path":"file:///C:/Users/tomi_/.gemini/antigravity/scratch/Cloud-Provider-Analytics-G2/data/quarantine/usage_events_stream_parquet/year=2025/month=7/part-00000-7a57a1d3-ff58-42c9-a896-6268b0838ab6.c000.snappy.parquet","size":6855,"isDir":false,"modificationTime":1796333949549,"blockReplication":1,"blockSize":33554432,"action":"add"}
+{"path":"file:///C:/Users/tomi_/.gemini/antigravity/scratch/Cloud-Provider-Analytics-G2/data/quarantine/usage_events_stream_parquet/year=2025/month=8/part-00000-6b6126be-a420-41a2-a6ce-9f26f6af2527.c000.snappy.parquet","size":6990,"isDir":false,"modificationTime":1796333949555,"blockReplication":1,"blockSize":33554432,"action":"add"}

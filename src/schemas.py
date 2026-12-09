@@ -3,6 +3,23 @@
 # para leer juntos los eventos v1 y v2.
 
 SCHEMA_CONTRACTS = {
+    # Esquema de lectura JSON tolerante a tipos ambiguos (Seccion 3.2: value llega como string en 1.309 filas)
+    "usage_events_raw": [
+        ("event_id", "string", False),
+        ("timestamp", "string", False),
+        ("org_id", "string", False),
+        ("resource_id", "string", False),
+        ("service", "string", True),
+        ("region", "string", True),
+        ("metric", "string", True),
+        ("value", "string", True),
+        ("unit", "string", True),
+        ("cost_usd_increment", "string", True),
+        ("schema_version", "integer", True),
+        ("carbon_kg", "string", True),
+        ("genai_tokens", "string", True),
+        ("_corrupt_record", "string", True),
+    ],
     "usage_events": [
         ("event_id", "string", False),
         ("timestamp", "string", False),

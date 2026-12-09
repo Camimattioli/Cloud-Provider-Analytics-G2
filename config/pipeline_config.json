@@ -8,6 +8,7 @@
     "datalake_dir": "data/datalake",
     "bronze_dir": "data/datalake/bronze",
     "silver_dir": "data/datalake/silver",
+    "gold_parquet_dir": "data/datalake/gold",
     "gold_dir": "data/gold",
     "quarantine_dir": "data/quarantine",
     "checkpoints_dir": "data/datalake/checkpoints",
@@ -16,6 +17,7 @@
   "spark": {
     "app_name": "CloudProviderAnalyticsG2-ETL",
     "master": "local[*]",
+    "driver_host": "127.0.0.1",
     "timezone": "UTC",
     "shuffle_partitions": 8,
     "adaptive_enabled": true,
@@ -29,6 +31,7 @@
         "support_tickets",
         "marketing_touches",
         "finops_org_service_daily",
+        "tickets_by_org_date",
         "product_genai_adoption_daily"
       ],
       "partition_by": ["year", "month"],
@@ -42,7 +45,10 @@
         "nps_surveys",
         "billing_monthly",
         "finops_org_service_monthly",
-        "support_org_sla_severity"
+        "revenue_by_org_month",
+        "top_services_14d_by_org",
+        "support_org_sla_severity",
+        "cost_anomalies_by_org"
       ],
       "partition_by": []
     }
@@ -50,6 +56,8 @@
   "quality_rules": {
     "usage_events": {
       "min_valid_cost_usd_increment": 0.0,
+      "reference_consigna_min_cost_usd": -0.01,
+      "negative_cost_policy": "Politica FinOps estricta: ningun evento de telemetria de consumo puede tener incremento de costo negativo (< 0.0 USD). Los ajustes y notas de credito negativos se registran exclusivamente en billing_monthly. Los 5 eventos entre -0.01 y 0.0 USD se envian a Quarantine junto con los otros 211 negativos (216 en total).",
       "quarantine_negative_cost_reason": "NEGATIVE_COST_INCREMENT",
       "unit_imputation_map": {
         "cpu_hours": "hours",
@@ -58,7 +66,9 @@
       },
       "anomaly_detection": {
         "group_by": ["service", "metric"],
-        "primary_method": "MAD",
+        "primary_method": "TEMPORAL_PAST_ONLY_MAD",
+        "temporal_min_history_events": 30,
+        "global_comparison_method": "GLOBAL_MAD",
         "mad_modified_zscore_threshold": 3.5,
         "mad_normal_consistency_constant": 0.6745,
         "comparison_method": "ZSCORE",
@@ -101,17 +111,23 @@
     "max_files_per_trigger": 10,
     "active_watermark_profile": "replay_full",
     "watermark_profiles": {
+      "premature_1h": {
+        "delay_threshold": "1 hour",
+        "delay_hours": 1,
+        "expected_retention_pct": 8.42,
+        "description": "Valor prematuro de la Entrega 1 usado para demostrar la perdida de eventos tardios ante el desorden de 60 dias entre archivos."
+      },
       "replay_full": {
         "delay_threshold": "1440 hours",
         "delay_hours": 1440,
         "expected_retention_pct": 100.0,
-        "description": "Retiene el 100% (43.200/43.200) de los eventos ante el desorden sintetico de 60 dias entre los 120 archivos JSONL."
+        "description": "Retiene el 100% (42.984 validos) de los eventos ante el desorden sintetico de 60 dias entre los 120 archivos JSONL."
       },
       "replay_p95": {
         "delay_threshold": "1368 hours",
         "delay_hours": 1368,
-        "expected_retention_pct": 95.04,
-        "description": "Cubre el percentil 95 de latencia observada (57 dias = 1368 horas), reteniendo 41.058 de 43.200 eventos."
+        "expected_retention_pct": 95.41,
+        "description": "Cubre el percentil 95 de latencia observada (57 dias = 1368 horas)."
       },
       "production_realtime": {
         "delay_threshold": "2 hours",
@@ -128,7 +144,9 @@
     "env_scb_var": "ASTRA_SCB_PATH",
     "tables": [
       "finops_cost_by_org_day",
-      "support_sla_by_org_severity",
+      "top_services_14d_by_org",
+      "tickets_sla_by_org_day",
+      "revenue_by_org_month",
       "product_genai_tokens_by_org_day",
       "cost_anomalies_by_org"
     ]
