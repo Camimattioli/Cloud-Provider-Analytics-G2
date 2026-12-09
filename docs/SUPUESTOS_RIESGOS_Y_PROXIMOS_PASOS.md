@@ -72,7 +72,7 @@ En la primera entrega habíamos dejado esta tabla con posturas provisorias. Desp
 
 | **Prioridad** | **Tarea** | **Estado** | **Qué falta para la defensa final** |
 | --- | --- | --- | --- |
-| **Obligatorio (Must)** | Pipeline Batch y Streaming reproducible con reglas de calidad, quarantine, marts Gold y suite de tests | Hecho en `src/`, `data/gold/`, `data/quarantine/` y `tests/` | Mantener congelado el alcance y usar los mismos comandos del README en la demo |
-| **Obligatorio (Must)** | Esquema CQL query-first y script de carga y consulta para Cassandra / AstraDB | Hecho en `infra/cassandra_schema.cql` y `src/serving_cassandra.py` | Correr la carga contra la instancia gratuita de AstraDB con las variables de entorno y guardar capturas del CQL Console |
-| **Deseable (Should)** | Gráficos de resumen y guion de demostración remota de 10 minutos | En armado | Preparar la presentación corta mostrando el flujo desde `data/raw/` hasta las 4 consultas de negocio |
+| **Obligatorio (Must)** | Pipeline real en PySpark 3.5.5 (Batch + Structured Streaming → Bronze/Silver/Gold Parquet), MAD temporal sin data leakage y 13 pruebas automáticas | Hecho en `src/pyspark_etl.py`, `notebooks/`, `data/datalake/` y `tests/` | Congelar código y usar `python -m src.pyspark_etl --reset` en la demo |
+| **Obligatorio (Must)** | Esquema CQL query-first de 6 tablas (`Q1`–`Q5` obligatorias + alertas `Q6`), doble carga real idempotente y consultas en vivo sobre DataStax AstraDB | Hecho y ejecutado en vivo (`evidence/serving_cassandra_resumen.json`, `connected_to_remote_cluster: true`) | Sacar capturas del CQL Console como respaldo visual ante cortes de red en la demo |
+| **Obligatorio (Must)** | Presentación ejecutiva, video explicativo y ensayo de defensa oral remota | Pendiente de grabación / armado | Armar slides con los resultados reales, grabar el video recorriendo el flujo y repasar las preguntas técnicas |
 | **Fuera de alcance (Won't)** | Modelo predictivo de pronóstico de costos o clúster Kafka externo | Descartado | Se dejó fuera para no sumar complejidad que ponga en riesgo la demo de punta a punta |
